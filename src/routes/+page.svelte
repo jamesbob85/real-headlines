@@ -6,6 +6,7 @@
 	import ArticleList from '$lib/components/ArticleList.svelte';
 	import ReadingView from '$lib/components/ReadingView.svelte';
 	import AddFeedModal from '$lib/components/AddFeedModal.svelte';
+	import DiscoveryModal from '$lib/components/DiscoveryModal.svelte';
 
 	// Mobile view state
 	type MobileView = 'feeds' | 'articles' | 'reading';
@@ -18,6 +19,11 @@
 	let selectedArticle = $state<ArticleWithState | null>(null);
 	let loadingArticles = $state(false);
 	let showAddFeedModal = $state(false);
+	let showKeyboardHelp = $state(false);
+	let showDiscoveryModal = $state(false);
+
+	// Keyboard navigation state
+	let selectedIndex = $state<number>(-1);
 
 	// Derived state
 	const selectedFeed = $derived(feeds.find(f => f.id === selectedFeedId));
@@ -100,20 +106,23 @@
 			return;
 		}
 
-		// Get read states
-		const { data: readStates } = await supabase
+		// Get read and starred states
+		const { data: articleStates } = await supabase
 			.from('user_article_states')
-			.select('article_id, is_read')
-			.eq('user_id', $auth.user!.id)
-			.eq('is_read', true);
+			.select('article_id, is_read, is_starred')
+			.eq('user_id', $auth.user!.id);
 
-		const readArticleIds = new Set(readStates?.map(s => s.article_id) || []);
+		const stateMap = new Map(articleStates?.map(s => [s.article_id, s]) || []);
 
-		articles = (data || []).map(article => ({
-			...article,
-			is_read: readArticleIds.has(article.id),
-			feed_title: (article.feeds as any)?.title
-		}));
+		articles = (data || []).map(article => {
+			const state = stateMap.get(article.id);
+			return {
+				...article,
+				is_read: state?.is_read || false,
+				is_starred: state?.is_starred || false,
+				feed_title: (article.feeds as any)?.title
+			};
+		});
 
 		loadingArticles = false;
 	}
@@ -152,6 +161,11 @@
 					? { ...f, unread_count: Math.max(0, f.unread_count - 1) }
 					: f
 			);
+		}
+
+		// Lazy rewrite: if article has no rewritten headline, trigger rewrite
+		if (!article.rewritten_title) {
+			triggerHeadlineRewrite(undefined, article.id);
 		}
 	}
 
@@ -207,6 +221,42 @@
 		await loadFeeds();
 	}
 
+	async function triggerHeadlineRewrite(feedId?: string, articleId?: string) {
+		try {
+			const { data: { session } } = await supabase.auth.getSession();
+			if (!session?.access_token) return;
+
+			// Fire-and-forget - don't await for feed-level rewrites
+			fetch(`https://fknsifjvinyccdvadisx.supabase.co/functions/v1/rewrite-headline`, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'Authorization': `Bearer ${session.access_token}`
+				},
+				body: JSON.stringify(feedId ? { feedId } : { articleId })
+			}).then(async (response) => {
+				if (response.ok && articleId) {
+					// For single article rewrites, update the UI when done
+					const result = await response.json();
+					if (result.results?.[0]?.success) {
+						const rewritten = result.results[0].rewritten;
+						// Update local state with rewritten title
+						articles = articles.map(a =>
+							a.id === articleId ? { ...a, rewritten_title: rewritten } : a
+						);
+						if (selectedArticle?.id === articleId) {
+							selectedArticle = { ...selectedArticle, rewritten_title: rewritten };
+						}
+					}
+				}
+			}).catch(e => {
+				console.error('Error triggering headline rewrite:', e);
+			});
+		} catch (e) {
+			console.error('Error getting session for rewrite:', e);
+		}
+	}
+
 	async function handleRefresh() {
 		if (selectedFeedId) {
 			// Refresh specific feed
@@ -224,6 +274,8 @@
 							},
 							body: JSON.stringify({ url: feed.url, feedId: feed.id })
 						});
+						// After fetching new articles, trigger headline rewriting (fire-and-forget)
+						triggerHeadlineRewrite(feed.id);
 					}
 				} catch (e) {
 					console.error('Error refreshing feed:', e);
@@ -247,7 +299,123 @@
 		await auth.signOut();
 		goto('/auth/login');
 	}
+
+	async function handleToggleStar(article: ArticleWithState) {
+		const newStarred = !article.is_starred;
+
+		await supabase
+			.from('user_article_states')
+			.upsert({
+				user_id: $auth.user!.id,
+				article_id: article.id,
+				is_starred: newStarred
+			});
+
+		// Update local state
+		articles = articles.map(a =>
+			a.id === article.id ? { ...a, is_starred: newStarred } : a
+		);
+
+		if (selectedArticle?.id === article.id) {
+			selectedArticle = { ...selectedArticle, is_starred: newStarred };
+		}
+	}
+
+	// Keyboard shortcuts
+	function handleKeydown(e: KeyboardEvent) {
+		// Don't handle shortcuts when typing in inputs
+		const target = e.target as HTMLElement;
+		if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+			return;
+		}
+
+		// ? for help (with shift)
+		if (e.key === '?' && e.shiftKey) {
+			e.preventDefault();
+			showKeyboardHelp = true;
+			return;
+		}
+
+		// Escape to close modals or go back
+		if (e.key === 'Escape') {
+			if (showKeyboardHelp) {
+				showKeyboardHelp = false;
+			} else if (showAddFeedModal) {
+				showAddFeedModal = false;
+			} else if (showDiscoveryModal) {
+				showDiscoveryModal = false;
+			} else if (mobileView === 'reading') {
+				handleBackToArticles();
+			} else if (mobileView === 'articles') {
+				handleBackToFeeds();
+			}
+			return;
+		}
+
+		// j - next article
+		if (e.key === 'j') {
+			e.preventDefault();
+			if (articles.length > 0) {
+				selectedIndex = Math.min(selectedIndex + 1, articles.length - 1);
+				const article = articles[selectedIndex];
+				if (article) {
+					selectedArticle = article;
+				}
+			}
+			return;
+		}
+
+		// k - previous article
+		if (e.key === 'k') {
+			e.preventDefault();
+			if (articles.length > 0 && selectedIndex > 0) {
+				selectedIndex = selectedIndex - 1;
+				const article = articles[selectedIndex];
+				if (article) {
+					selectedArticle = article;
+				}
+			}
+			return;
+		}
+
+		// o or Enter - open selected article
+		if (e.key === 'o' || e.key === 'Enter') {
+			if (selectedArticle && selectedIndex >= 0) {
+				e.preventDefault();
+				handleSelectArticle(selectedArticle);
+			}
+			return;
+		}
+
+		// s - toggle star
+		if (e.key === 's') {
+			if (selectedArticle) {
+				e.preventDefault();
+				handleToggleStar(selectedArticle);
+			}
+			return;
+		}
+
+		// r - refresh
+		if (e.key === 'r') {
+			e.preventDefault();
+			handleRefresh();
+			return;
+		}
+	}
+
+	// Update selectedIndex when selectedArticle changes from click
+	$effect(() => {
+		if (selectedArticle) {
+			const idx = articles.findIndex(a => a.id === selectedArticle?.id);
+			if (idx !== -1 && idx !== selectedIndex) {
+				selectedIndex = idx;
+			}
+		}
+	});
 </script>
+
+<svelte:window on:keydown={handleKeydown} />
 
 {#if $auth.loading}
 	<div class="min-h-screen flex items-center justify-center bg-[var(--color-bg)]">
@@ -286,6 +454,7 @@
 							{selectedFeedId}
 							onSelectFeed={handleSelectFeed}
 							onAddFeed={() => showAddFeedModal = true}
+							onDiscover={() => showDiscoveryModal = true}
 						/>
 					</div>
 					<div class="flex-shrink-0 p-4 border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
@@ -308,6 +477,7 @@
 					{articles}
 					selectedArticleId={selectedArticle?.id ?? null}
 					onSelectArticle={handleSelectArticle}
+					onToggleStar={handleToggleStar}
 					{feedTitle}
 					loading={loadingArticles}
 					onRefresh={handleRefresh}
@@ -319,6 +489,7 @@
 				<ReadingView
 					article={selectedArticle}
 					onMarkUnread={handleMarkUnread}
+					onToggleStar={handleToggleStar}
 				/>
 			</div>
 
@@ -330,12 +501,14 @@
 						{selectedFeedId}
 						onSelectFeed={handleSelectFeed}
 						onAddFeed={() => showAddFeedModal = true}
+						onDiscover={() => showDiscoveryModal = true}
 					/>
 				{:else if mobileView === 'articles'}
 					<ArticleList
 						{articles}
 						selectedArticleId={selectedArticle?.id ?? null}
 						onSelectArticle={handleSelectArticle}
+						onToggleStar={handleToggleStar}
 						{feedTitle}
 						loading={loadingArticles}
 						onRefresh={handleRefresh}
@@ -348,6 +521,7 @@
 						onBack={handleBackToArticles}
 						showBack={true}
 						onMarkUnread={handleMarkUnread}
+						onToggleStar={handleToggleStar}
 					/>
 				{/if}
 			</div>
@@ -359,4 +533,67 @@
 		onClose={() => showAddFeedModal = false}
 		onAdd={handleAddFeed}
 	/>
+
+	<DiscoveryModal
+		open={showDiscoveryModal}
+		onClose={() => showDiscoveryModal = false}
+		onSubscribe={handleAddFeed}
+	/>
+
+	<!-- Keyboard shortcuts help modal -->
+	{#if showKeyboardHelp}
+		<div
+			class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+			onclick={() => showKeyboardHelp = false}
+			onkeydown={(e) => e.key === 'Escape' && (showKeyboardHelp = false)}
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="keyboard-help-title"
+		>
+			<div
+				class="bg-[var(--color-bg)] rounded-lg shadow-xl max-w-md w-full mx-4 p-6"
+				onclick={(e) => e.stopPropagation()}
+			>
+				<h2 id="keyboard-help-title" class="text-lg font-semibold text-[var(--color-text)] mb-4">
+					Keyboard Shortcuts
+				</h2>
+				<div class="space-y-2 text-sm">
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">j</span>
+						<span class="text-[var(--color-text)]">Next article</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">k</span>
+						<span class="text-[var(--color-text)]">Previous article</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">o / Enter</span>
+						<span class="text-[var(--color-text)]">Open article</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">s</span>
+						<span class="text-[var(--color-text)]">Star / unstar</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">r</span>
+						<span class="text-[var(--color-text)]">Refresh feed</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">Escape</span>
+						<span class="text-[var(--color-text)]">Go back / close</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-[var(--color-text-secondary)]">?</span>
+						<span class="text-[var(--color-text)]">Show this help</span>
+					</div>
+				</div>
+				<button
+					onclick={() => showKeyboardHelp = false}
+					class="mt-6 w-full px-4 py-2 bg-[var(--color-primary)] text-white rounded-lg hover:bg-[var(--color-primary-hover)] transition-colors"
+				>
+					Close
+				</button>
+			</div>
+		</div>
+	{/if}
 {/if}

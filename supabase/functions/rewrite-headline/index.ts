@@ -18,18 +18,20 @@ async function rewriteHeadline(
   summary: string | null,
   anthropicApiKey: string
 ): Promise<string> {
-  const prompt = `You are a headline editor who removes clickbait and sensationalism while preserving the actual news content.
+  const prompt = `You are a headline editor following Maverick's "gobbledygook memo" philosophy. The gold standard is "Sighted Sub - Sank Same" - maximum information, minimum words.
 
 Given this headline${summary ? " and summary" : ""}:
 Headline: "${title}"${summary ? `\nSummary: "${summary}"` : ""}
 
-Rewrite the headline to be:
-1. Clear and informative - tell readers what actually happened
-2. Neutral in tone - no emotional manipulation
-3. Accurate - don't add claims not supported by the original
-4. Concise - aim for similar length to original
+Rewrite the headline following these rules:
+1. LEAD WITH THE POINT - What actually happened? Put that first. Not setup, not context.
+2. BAN JARGON - Never use: "amid," "dynamics," "implementation," "stakeholders," "landscape," "leverage," "synergy," "pivot," "ecosystem"
+3. CONCRETE WORDS ONLY - Use words a smart 12-year-old would understand
+4. STRIP FILLER - Cut: "In a move that..." / "It turns out that..." / "Here's why..." / "What you need to know about..."
+5. NO EMOTIONAL MANIPULATION - No "shocking," "incredible," "you won't believe," "slammed," "destroyed"
+6. SPECIFIC > VAGUE - "Apple cuts 600 jobs" beats "Tech giant announces layoffs"
 
-If the headline is already clear and not clickbait, return it unchanged.
+If the headline is already clear and direct, return it unchanged.
 Only return the rewritten headline, nothing else.`;
 
   const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -40,7 +42,7 @@ Only return the rewritten headline, nothing else.`;
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model: "claude-3-5-haiku-20241022",
+      model: "claude-3-haiku-20240307",
       max_tokens: 150,
       messages: [
         {

@@ -6,6 +6,7 @@
 		articles: ArticleWithState[];
 		selectedArticleId: string | null;
 		onSelectArticle: (article: ArticleWithState) => void;
+		onToggleStar: (article: ArticleWithState) => void;
 		feedTitle: string;
 		loading: boolean;
 		onRefresh: () => void;
@@ -17,6 +18,7 @@
 		articles,
 		selectedArticleId,
 		onSelectArticle,
+		onToggleStar,
 		feedTitle,
 		loading,
 		onRefresh,
@@ -81,6 +83,7 @@
 					{article}
 					isSelected={selectedArticleId === article.id}
 					onSelect={() => onSelectArticle(article)}
+					onToggleStar={() => onToggleStar(article)}
 				/>
 			{/each}
 		{/if}

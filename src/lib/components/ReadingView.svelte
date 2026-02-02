@@ -6,11 +6,10 @@
 		onBack?: () => void;
 		showBack?: boolean;
 		onMarkUnread?: () => void;
+		onToggleStar?: (article: ArticleWithState) => void;
 	}
 
-	let { article, onBack, showBack = false, onMarkUnread }: Props = $props();
-
-	let showingOriginal = $state(false);
+	let { article, onBack, showBack = false, onMarkUnread, onToggleStar }: Props = $props();
 
 	const hasRewrite = $derived(
 		article?.rewritten_title && article.rewritten_title !== article.original_title
@@ -18,7 +17,7 @@
 
 	const displayTitle = $derived(
 		article
-			? (showingOriginal ? article.original_title : (article.rewritten_title || article.original_title))
+			? (article.rewritten_title || article.original_title)
 			: ''
 	);
 
@@ -52,6 +51,24 @@
 					{/if}
 				</div>
 				<div class="flex items-center gap-2">
+					{#if onToggleStar}
+						<button
+							data-testid="star-button-reading"
+							onclick={() => onToggleStar(article)}
+							class="p-2 rounded-lg hover:bg-[var(--color-bg)] text-[var(--color-text-secondary)] hover:text-[var(--color-warning)] transition-colors"
+							title={article.is_starred ? 'Unstar article' : 'Star article'}
+						>
+							{#if article.is_starred}
+								<svg data-starred="true" class="w-5 h-5 text-[var(--color-warning)]" fill="currentColor" viewBox="0 0 20 20">
+									<path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path>
+								</svg>
+							{:else}
+								<svg data-starred="false" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path>
+								</svg>
+							{/if}
+						</button>
+					{/if}
 					{#if onMarkUnread}
 						<button
 							onclick={onMarkUnread}
@@ -84,19 +101,27 @@
 				<!-- Title section -->
 				<header class="mb-8">
 					{#if hasRewrite}
-						<button
-							onclick={() => showingOriginal = !showingOriginal}
-							class="inline-flex items-center gap-1.5 px-2 py-1 mb-3 text-xs font-medium rounded-full bg-[var(--color-success)]/10 text-[var(--color-success)] hover:bg-[var(--color-success)]/20 transition-colors"
-						>
-							<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+						<span class="inline-flex items-center gap-1.5 px-2 py-1 mb-3 text-xs font-medium rounded-full bg-[var(--color-success)]/10 text-[var(--color-success)]">
+							<svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+								<path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path>
 							</svg>
-							{showingOriginal ? 'Showing original' : 'Clarified headline'}
-						</button>
+							Clarified
+						</span>
 					{/if}
 					<h1 class="text-2xl md:text-3xl font-bold text-[var(--color-text)] leading-tight mb-4">
 						{displayTitle}
 					</h1>
+					{#if hasRewrite}
+						<div
+							data-testid="original-headline-box"
+							class="mb-4 p-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-secondary)]/50"
+						>
+							<span class="block text-xs text-[var(--color-text-secondary)] mb-1">Original headline:</span>
+							<span class="text-sm text-[var(--color-text-secondary)] line-through">
+								{article.original_title}
+							</span>
+						</div>
+					{/if}
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--color-text-secondary)]">
 						{#if article.author}
 							<span>{article.author}</span>

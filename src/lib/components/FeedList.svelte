@@ -6,9 +6,10 @@
 		selectedFeedId: string | null;
 		onSelectFeed: (feedId: string | null) => void;
 		onAddFeed: () => void;
+		onDiscover?: () => void;
 	}
 
-	let { feeds, selectedFeedId, onSelectFeed, onAddFeed }: Props = $props();
+	let { feeds, selectedFeedId, onSelectFeed, onAddFeed, onDiscover }: Props = $props();
 
 	const totalUnread = $derived(feeds.reduce((sum, f) => sum + f.unread_count, 0));
 </script>
@@ -18,15 +19,28 @@
 	<div class="flex-shrink-0 p-4 border-b border-[var(--color-border)]">
 		<div class="flex items-center justify-between">
 			<h1 class="text-lg font-bold text-[var(--color-text)]">Feeds</h1>
-			<button
-				onclick={onAddFeed}
-				class="p-2 rounded-lg hover:bg-[var(--color-bg)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
-				title="Add feed"
-			>
-				<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-				</svg>
-			</button>
+			<div class="flex items-center gap-1">
+				{#if onDiscover}
+					<button
+						onclick={onDiscover}
+						class="p-2 rounded-lg hover:bg-[var(--color-bg)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
+						title="Discover feeds"
+					>
+						<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+						</svg>
+					</button>
+				{/if}
+				<button
+					onclick={onAddFeed}
+					class="p-2 rounded-lg hover:bg-[var(--color-bg)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
+					title="Add feed"
+				>
+					<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+					</svg>
+				</button>
+			</div>
 		</div>
 	</div>
 

@@ -172,24 +172,31 @@ test.describe('Main App - Desktop', () => {
 		await expect(page.getByText('Choose an article from the list to start reading')).toBeVisible();
 	});
 
-	test('should display clarified badge for rewritten headlines', async ({ page }) => {
+	test('should display clarified indicator for rewritten headlines', async ({ page }) => {
 		await page.goto('/');
 
 		// Click All Articles to load articles
 		await page.getByText('All Articles').first().click();
 
-		await expect(page.getByText('Clarified').first()).toBeVisible({ timeout: 10000 });
+		// Check for the clarified indicator (checkmark) instead of a "Clarified" badge in card
+		await expect(page.locator('[data-testid="clarified-indicator"]').first()).toBeVisible({ timeout: 10000 });
 	});
 
-	test('should show rewritten title instead of clickbait', async ({ page }) => {
+	test('should show rewritten title instead of clickbait as primary', async ({ page }) => {
 		await page.goto('/');
 		await page.getByText('All Articles').first().click();
 
-		// Should show rewritten title (use first() as it appears in both panels)
+		// Should show rewritten title as the primary headline (use first() as it appears in both panels)
 		await expect(page.getByText('Apple announces new privacy features').first()).toBeVisible({ timeout: 10000 });
 
-		// Should NOT show original clickbait title
-		await expect(page.getByText("You Won't Believe What Happened!")).not.toBeVisible();
+		// Original should be visible but struck-through (dual display)
+		const originalHeadline = page.getByText("You Won't Believe What Happened!").first();
+		await expect(originalHeadline).toBeVisible();
+		// Verify it's styled as struck-through
+		const textDecoration = await originalHeadline.evaluate((el) => {
+			return window.getComputedStyle(el).textDecoration;
+		});
+		expect(textDecoration).toContain('line-through');
 	});
 
 	test('should show sign out button', async ({ page }) => {
