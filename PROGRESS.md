@@ -237,15 +237,22 @@ PUBLIC_SUPABASE_URL=https://fknsifjvinyccdvadisx.supabase.co
 PUBLIC_SUPABASE_ANON_KEY=<anon-key>
 ```
 
+### Feed Catalog Seeded
+The feed discovery catalog has been seeded with **500 popular feeds** across all categories:
+- **104 Indie Blogs** - Personal blogs by individual writers (Julia Evans, Dan Luu, Paul Graham, etc.)
+- **396 Publication/Organization Feeds** - Major outlets across News, Tech, Science, Culture, Business, Sports, Entertainment
+
+Top feeds by subscriber count include: Hacker News, TechCrunch, Nature, GitHub Blog, The Verge, NASA, ESPN, WIRED, and Daring Fireball.
+
 ### Next Session TODO
 1. **Test feed discovery in production** - Verify the discovery flow works end-to-end
-   - Add a few feeds to populate the catalog
    - Test subscribe from discovery modal
    - Verify subscriber counts update correctly
 2. **Admin dashboard for feed submissions** - Review and approve user-submitted feeds
 3. **Auto-run indie analysis** - Call `analyze-feed-indie` when feeds are added to catalog
 4. **Improve rewrite quality** - Current rewrites aren't obviously better in many cases
 5. Add error handling for failed feed fetches in UI
+6. **Assign categories to seeded feeds** - Currently feeds are in catalog but not linked to categories
 
 ### Future: "What It Means" Context Feature
 Groundwork for a future enhancement:
